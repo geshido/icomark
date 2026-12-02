@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/geshido/icomark/internal/core"
 	"github.com/geshido/icomark/internal/state"
@@ -77,6 +78,10 @@ func (a App) Run(ctx context.Context, args []string) int {
 	}
 
 	parsed := core.ParseLabel(target.Label, cfg)
+	programTitle := ""
+	if parsed.Base == target.DefaultLabel {
+		programTitle = target.ProgramTitle
+	}
 	scope := target.Scope
 	if options.StateKey != "" {
 		scope = options.StateKey
@@ -106,7 +111,11 @@ func (a App) Run(ctx context.Context, args []string) int {
 		if statusName == "" {
 			statusName = "none"
 		}
-		fmt.Fprintf(a.stdout(), "%s %s", statusName, result.Entry.Base)
+		base := result.Entry.Base
+		if programTitle != "" {
+			base = programTitle
+		}
+		fmt.Fprintf(a.stdout(), "%s %s", statusName, base)
 		if result.Entry.Comment != "" {
 			fmt.Fprintf(a.stdout(), " — %s", result.Entry.Comment)
 		}
@@ -143,6 +152,10 @@ func (a App) Run(ctx context.Context, args []string) int {
 	result, err := core.Plan(update)
 	if err != nil {
 		return a.fail(err)
+	}
+	if programTitle != "" && result.Label != target.DefaultLabel {
+		result.Entry.Base = programTitle
+		result.Label = strings.TrimSuffix(result.Label, target.DefaultLabel) + programTitle
 	}
 	if result.Label != target.Label {
 		if err := a.Backend.Rename(ctx, target, result.Label, backendOptions); err != nil {

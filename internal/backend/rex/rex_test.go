@@ -210,14 +210,62 @@ func TestAppSummaryFailureKeepsSavedTabState(t *testing.T) {
 	}
 }
 
+func TestAppMarksRexProgramTitle(t *testing.T) {
+	const placeholder = "Window aabbccdd"
+	for _, tt := range []struct {
+		name        string
+		label       string
+		title       string
+		args        []string
+		wantRename  string
+		wantPrinted string
+	}{
+		{"first mark", placeholder, "Codex", []string{"set", "review"}, "👀 Codex", ""},
+		{"repair existing mark", "👀 " + placeholder, "Codex", []string{"sync"}, "👀 Codex", ""},
+		{"clear existing mark", "👀 " + placeholder, "Codex", []string{"set", "none"}, placeholder, ""},
+		{"sync unmarked tab", placeholder, "Codex", []string{"sync"}, "", ""},
+		{"status shows program title", placeholder, "Codex", []string{"status"}, "", "none Codex\n"},
+		{"preserve manual name", "Notes for " + placeholder, "Codex", []string{"set", "review"}, "👀 Notes for " + placeholder, ""},
+		{"fallback when title is absent", placeholder, "", []string{"set", "review"}, "👀 " + placeholder, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			home := t.TempDir()
+			var stdout, stderr bytes.Buffer
+			runner := &appRunner{window: map[string]string{
+				"session_id": "session:one", "window_id": "window:aabbccdd",
+				"label": tt.label, "focused_block_id": "block:focused",
+			}, title: tt.title}
+			application := app.New("rtabs", &Backend{Runner: runner, Env: env(nil)})
+			application.Env = env(map[string]string{"XDG_CONFIG_HOME": home, "XDG_STATE_HOME": home})
+			application.Stdout = &stdout
+			application.Stderr = &stderr
+			if code := application.Run(context.Background(), tt.args); code != 0 {
+				t.Fatalf("exit=%d stderr=%s", code, &stderr)
+			}
+			if runner.label != tt.wantRename || stdout.String() != tt.wantPrinted {
+				t.Fatalf("rename=%q, stdout=%q; want rename=%q, stdout=%q", runner.label, &stdout, tt.wantRename, tt.wantPrinted)
+			}
+		})
+	}
+}
+
 type appRunner struct {
 	failRename   bool
 	failSummary  bool
 	label        string
 	sessionLabel string
+	window       map[string]string
+	title        string
 }
 
 func (r *appRunner) Run(_ context.Context, _ string, args []string, _ map[string]string) ([]byte, error) {
+	if args[0] == "block" {
+		want := []string{"block", "call", "-s", "session:one", "-b", "block:focused", "title"}
+		if !reflect.DeepEqual(args, want) {
+			return nil, errors.New("unexpected block arguments")
+		}
+		return json.Marshal(map[string]string{"title": r.title})
+	}
 	if args[0] == "session" {
 		if args[1] == "inspect" {
 			return json.Marshal(map[string]any{
@@ -232,6 +280,9 @@ func (r *appRunner) Run(_ context.Context, _ string, args []string, _ map[string
 		return nil, nil
 	}
 	if args[1] == "inspect" {
+		if r.window != nil {
+			return json.Marshal(r.window)
+		}
 		return []byte(windowJSON), nil
 	}
 	if r.failRename {

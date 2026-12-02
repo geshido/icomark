@@ -278,6 +278,11 @@ live workspace from the visible tab labels.
 labels because Rex does not currently expose custom window metadata or badges.
 Native OSC 7501 program status is separate and is not changed by Icomark.
 
+When a tab still has Rex's default `Window <ID>` label, `rtabs` uses the focused
+terminal's current program title for its marked label, when available. Start with
+`rtabs sync` to repair a marked tab that still shows `Window <ID>`. Rex treats
+the resulting label as a custom tab name, so it displays the captured title.
+
 After each mutation, `rtabs` prefixes the owning session's name with its marked
 tabs' status icons: `🔨👀✅ Project`. Each icon appears once, in first-tab order,
 with no spaces between icons and one space before the name. Tabs with `none`

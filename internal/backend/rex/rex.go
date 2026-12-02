@@ -43,9 +43,10 @@ func (b *Backend) Resolve(ctx context.Context, options app.BackendOptions) (app.
 		return app.Target{}, err
 	}
 	var window struct {
-		SessionID string  `json:"session_id"`
-		WindowID  string  `json:"window_id"`
-		Label     *string `json:"label"`
+		SessionID      string  `json:"session_id"`
+		WindowID       string  `json:"window_id"`
+		Label          *string `json:"label"`
+		FocusedBlockID string  `json:"focused_block_id"`
 	}
 	if err := json.Unmarshal(output, &window); err != nil {
 		return app.Target{}, fmt.Errorf("decode rex window response %q: %w", strings.TrimSpace(string(output)), err)
@@ -57,9 +58,34 @@ func (b *Backend) Resolve(ctx context.Context, options app.BackendOptions) (app.
 	if options.StateKey != "" {
 		scope = options.StateKey
 	}
-	return app.Target{
+	target := app.Target{
 		ID: window.WindowID, Label: *window.Label, Scope: scope, GroupID: window.SessionID,
-	}, nil
+	}
+	// A default window label contains the last eight characters of its ID.
+	// Check the suffix so this also repairs tabs already marked with the placeholder.
+	if window.FocusedBlockID != "" && len(window.WindowID) >= 8 {
+		defaultLabel := "Window " + window.WindowID[len(window.WindowID)-8:]
+		if strings.HasSuffix(target.Label, defaultLabel) {
+			target.DefaultLabel = defaultLabel
+			target.ProgramTitle = b.terminalTitle(ctx, target.GroupID, window.FocusedBlockID, options)
+		}
+	}
+	return target, nil
+}
+
+func (b *Backend) terminalTitle(ctx context.Context, sessionID, blockID string, options app.BackendOptions) string {
+	output, err := b.run(ctx, []string{"block", "call", "-s", sessionID, "-b", blockID, "title"}, options)
+	if err != nil {
+		// The focused block may not be a terminal or may have closed.
+		return ""
+	}
+	var result struct {
+		Title string `json:"title"`
+	}
+	if err := json.Unmarshal(output, &result); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(result.Title)
 }
 
 func (b *Backend) Rename(ctx context.Context, target app.Target, label string, options app.BackendOptions) error {

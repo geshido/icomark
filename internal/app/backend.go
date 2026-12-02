@@ -12,6 +12,9 @@ type Target struct {
 	Label   string
 	Scope   string
 	GroupID string
+	// DefaultLabel and ProgramTitle let a mark retain the current automatic title.
+	DefaultLabel string
+	ProgramTitle string
 }
 
 // BackendOptions contains backend-specific selectors shared by Resolve and Rename.
